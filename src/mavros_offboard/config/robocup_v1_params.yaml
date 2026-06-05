@@ -54,7 +54,8 @@ mavros_offboard_node:
     target_drop_z: 0.5
     drop_duration_s: 2.0
     rise_duration_s: 2.0
-    servo_hold_s: 2.0
+    pre_servo_hold_s: 2.0
+    servo_hold_s: 0.5
 
     # ===== 舵机服务 =====
     # 当前逻辑：启动时舵机到 90 度，到目标点调用 *_home 回 0 度。

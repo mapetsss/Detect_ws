@@ -107,6 +107,7 @@ public:
         target_drop_z_ = this->declare_parameter<double>("target_drop_z", target_drop_z_);
         drop_duration_s_ = std::max(this->declare_parameter<double>("drop_duration_s", drop_duration_s_), 0.1);
         rise_duration_s_ = std::max(this->declare_parameter<double>("rise_duration_s", rise_duration_s_), 0.1);
+        pre_servo_hold_s_ = std::max(this->declare_parameter<double>("pre_servo_hold_s", pre_servo_hold_s_), 0.0);
         servo_hold_s_ = std::max(this->declare_parameter<double>("servo_hold_s", servo_hold_s_), 0.0);
         const auto big_service = this->declare_parameter<std::string>("big_service", "/servo/big_home");
         const auto left_service = this->declare_parameter<std::string>("left_service", "/servo/left_home");
@@ -135,9 +136,9 @@ public:
             field_left_mavros_x_, field_left_mavros_y_);
         RCLCPP_INFO(
             this->get_logger(),
-            "舵机投放场地坐标: big=(F%.2f,L%.2f), left=(F%.2f,L%.2f), right=(F%.2f,L%.2f), fly_z=%.2f drop_z=%.2f drop_time=%.1fs rise_time=%.1fs hold=%.1fs",
+            "舵机投放场地坐标: big=(F%.2f,L%.2f), left=(F%.2f,L%.2f), right=(F%.2f,L%.2f), fly_z=%.2f drop_z=%.2f drop_time=%.1fs pre_hold=%.1fs rise_time=%.1fs hold=%.1fs",
             big_target_x_, big_target_y_, left_target_x_, left_target_y_, right_target_x_, right_target_y_,
-            target_fly_z_, target_drop_z_, drop_duration_s_, rise_duration_s_, servo_hold_s_);
+            target_fly_z_, target_drop_z_, drop_duration_s_, pre_servo_hold_s_, rise_duration_s_, servo_hold_s_);
         RCLCPP_INFO(this->get_logger(), "✅ offboard节点已启动");
     }
 
@@ -482,11 +483,21 @@ private:
         MissionState rise_state,
         const char* next_action)
     {
+        target_set = set_target_pose(target_pose, x, y, target_drop_z_);
+
+        const double pre_hold_elapsed_s = (this->now() - hover_start_time_).seconds();
+        if (pre_hold_elapsed_s < pre_servo_hold_s_) {
+            RCLCPP_INFO_THROTTLE(
+                this->get_logger(), *this->get_clock(), 1000,
+                "[状态] %s → %s 投放高度稳定中 %.1f/%.1fs",
+                state_name, target_name, pre_hold_elapsed_s, pre_servo_hold_s_);
+            return;
+        }
+
         RCLCPP_INFO_THROTTLE(
             this->get_logger(), *this->get_clock(), 1000,
             "[状态] %s → %s 舵机投放中",
             state_name, target_name);
-        target_set = set_target_pose(target_pose, x, y, target_drop_z_);
 
         if (tick_servo(servo_name) && servo_hold_done(servo_name)) {
             RCLCPP_INFO(this->get_logger(), "[状态] %s → %s 投放完成，%s", state_name, target_name, next_action);
@@ -558,7 +569,8 @@ private:
     double target_drop_z_ = 0.5;
     double drop_duration_s_ = 1.5;
     double rise_duration_s_ = 1.5;
-    double servo_hold_s_ = 2.0;
+    double pre_servo_hold_s_ = 2.0;
+    double servo_hold_s_ = 0.5;
     rclcpp::Time vertical_motion_start_time_;
     double vertical_motion_start_z_ = 1.2;
     double vertical_motion_target_z_ = 1.2;
