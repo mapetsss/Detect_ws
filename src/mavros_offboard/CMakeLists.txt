@@ -11,7 +11,6 @@ find_package(rclcpp REQUIRED)
 find_package(mavros_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
-find_package(std_msgs REQUIRED)
 
 add_executable(mavros_offboard_node src/mavros_offboard_node.cpp)
 add_executable(robocup_v1 src/robocup_v1.cpp)
@@ -30,7 +29,6 @@ ament_target_dependencies(robocup_v1
   mavros_msgs
   geometry_msgs
   std_srvs
-  std_msgs
 )
 
 install(TARGETS
@@ -40,6 +38,10 @@ install(TARGETS
 
 # ========== 关键：安装 launch 文件 ==========
 install(DIRECTORY launch
+  DESTINATION share/${PROJECT_NAME}
+)
+
+install(DIRECTORY config
   DESTINATION share/${PROJECT_NAME}
 )
 
