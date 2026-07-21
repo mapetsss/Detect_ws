@@ -80,10 +80,10 @@ MonoCameraNode::~MonoCameraNode()
 void MonoCameraNode::declareParameters()
 {
   declare_parameter<std::string>("serial_no", "");
-  declare_parameter<int>("color_width", 640);
-  declare_parameter<int>("color_height", 480);
+  declare_parameter<int>("color_width", 1280);
+  declare_parameter<int>("color_height", 720);
   declare_parameter<int>("color_fps", 30);
-  declare_parameter<int>("depth_width", 640);
+  declare_parameter<int>("depth_width", 848);
   declare_parameter<int>("depth_height", 480);
   declare_parameter<int>("depth_fps", 30);
   declare_parameter<bool>("enable_color", true);

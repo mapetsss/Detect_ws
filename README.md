@@ -61,6 +61,27 @@ RGB-only：
 ros2 launch mono_camera_capture d435_rgb_only.launch.py
 ```
 
+如果日志反复出现：
+
+```text
+RealSense frame acquisition failed: Frame didn't arrive within 1000
+RealSense pipeline is stopped; reconnecting to the first D435
+```
+
+说明 D435 已被 librealsense 打开，但实际帧流没有在 1 秒内到达。先确认没有其他
+RealSense 程序占用相机，然后重新插拔 USB 3 数据线，并用以下命令判断相机本身
+是否稳定出图：
+
+```bash
+rs-enumerate-devices --compact
+ros2 launch mono_camera_capture d435_rgb_only.launch.py
+ros2 topic hz /camera/color/image_raw
+```
+
+如果 RGB-only 稳定而 RGB-D 不稳定，再检查 USB 带宽、供电和深度流；必要时先用
+RGB-only 完成普通 AVI 录制。`frame_timeout_ms` 可以临时调大用于慢启动排查，但
+不能修复 USB 链路或相机固件没有持续出帧的问题。
+
 ## 录制与回放视频
 
 开始录制前，先在一个终端启动 RGB-D 或 RGB-only 相机；以下录制命令在另一个
@@ -84,8 +105,9 @@ ros2 run image_view video_recorder --ros-args \
   -r image:=/camera/color/image_raw \
   -p filename:="$(pwd)/recordings/d435_color.avi" \
   -p codec:=MJPG \
-  -p fps:=30 \
-  -p encoding:=bgr8
+  -p fps:=30.0 \
+  -p encoding:=bgr8 \
+  -p qos_overrides./camera/color/image_raw.subscription.reliability:=best_effort
 ```
 
 按 `Ctrl+C` 停止并关闭视频文件。`fps` 应与相机配置中的 `color_fps` 保持一致；
@@ -99,8 +121,9 @@ timeout --signal=INT --kill-after=10s 60s \
   -r image:=/camera/color/image_raw \
   -p filename:="$(pwd)/recordings/d435_color_60s.avi" \
   -p codec:=MJPG \
-  -p fps:=30 \
-  -p encoding:=bgr8
+  -p fps:=30.0 \
+  -p encoding:=bgr8 \
+  -p qos_overrides./camera/color/image_raw.subscription.reliability:=best_effort
 ```
 
 这里的 `60s` 是录制总时长，可改成 `30s`、`5m` 等。正常到时后 `timeout`
