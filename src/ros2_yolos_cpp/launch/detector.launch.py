@@ -23,23 +23,40 @@ def generate_launch_description():
     use_gpu_arg = DeclareLaunchArgument(
         "use_gpu", default_value="false", description="Enable GPU inference"
     )
+    use_depth_arg = DeclareLaunchArgument(
+        "use_depth",
+        default_value="true",
+        description="Use D435 aligned depth for metric 3D output",
+    )
     conf_threshold_arg = DeclareLaunchArgument(
-        "conf_threshold", default_value="0.8", description="Confidence threshold"
+        "conf_threshold", default_value="0.4", description="Confidence threshold"
     )
     image_topic_arg = DeclareLaunchArgument(
-        "image_topic", default_value="/camera/image_raw", description="Input image topic"
+        "image_topic",
+        default_value="/camera/color/image_raw",
+        description="D435 color image topic",
+    )
+    depth_topic_arg = DeclareLaunchArgument(
+        "depth_topic",
+        default_value="/camera/aligned_depth_to_color/image_raw",
+        description="D435 depth image aligned to color",
+    )
+    camera_info_topic_arg = DeclareLaunchArgument(
+        "camera_info_topic",
+        default_value="/camera/color/camera_info",
+        description="Factory-calibrated D435 color CameraInfo",
     )
     start_camera_arg = DeclareLaunchArgument(
         "start_camera",
         default_value="true",
-        description="Whether to start usb_cam together with detector",
+        description="Whether to start the native RealSense D435 capture node",
     )
     camera_params_file_arg = DeclareLaunchArgument(
         "camera_params_file",
         default_value=PathJoinSubstitution(
-            [FindPackageShare("ros2_yolos_cpp"), "config", "usb_cam_params.yaml"]
+            [FindPackageShare("mono_camera_capture"), "config", "d435_rgbd.yaml"]
         ),
-        description="Path to usb_cam parameter yaml",
+        description="Path to the D435 capture parameter YAML",
     )
     service_name_arg = DeclareLaunchArgument(
         "service_name",
@@ -55,12 +72,18 @@ def generate_launch_description():
     )
 
     camera_node = Node(
-        package="usb_cam",
-        executable="usb_cam_node_exe",
-        name="usb_cam",
+        package="mono_camera_capture",
+        executable="mono_camera_node",
+        name="d435_camera_node",
         parameters=[LaunchConfiguration("camera_params_file")],
         remappings=[
-            ("/image_raw", LaunchConfiguration("image_topic")),
+            ("color/image_raw", LaunchConfiguration("image_topic")),
+            ("color/camera_info", LaunchConfiguration("camera_info_topic")),
+            ("aligned_depth_to_color/image_raw", LaunchConfiguration("depth_topic")),
+            (
+                "aligned_depth_to_color/camera_info",
+                "/camera/aligned_depth_to_color/camera_info",
+            ),
         ],
         output="screen",
         condition=IfCondition(LaunchConfiguration("start_camera")),
@@ -83,6 +106,7 @@ def generate_launch_description():
                         "model_path": LaunchConfiguration("model_path"),
                         "labels_path": LaunchConfiguration("labels_path"),
                         "use_gpu": LaunchConfiguration("use_gpu"),
+                        "use_depth": LaunchConfiguration("use_depth"),
                         "conf_threshold": LaunchConfiguration("conf_threshold"),
                         "nms_threshold": 0.45,
                         "publish_timing": True,
@@ -90,6 +114,8 @@ def generate_launch_description():
                 ],
                 remappings=[
                     ("~/image_raw", LaunchConfiguration("image_topic")),
+                    ("~/depth_image", LaunchConfiguration("depth_topic")),
+                    ("~/camera_info", LaunchConfiguration("camera_info_topic")),
                     ("~/detect", LaunchConfiguration("service_name")),
                 ],
             ),
@@ -102,8 +128,11 @@ def generate_launch_description():
             model_path_arg,
             labels_path_arg,
             use_gpu_arg,
+            use_depth_arg,
             conf_threshold_arg,
             image_topic_arg,
+            depth_topic_arg,
+            camera_info_topic_arg,
             start_camera_arg,
             camera_params_file_arg,
             service_name_arg,

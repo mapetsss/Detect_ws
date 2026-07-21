@@ -1,122 +1,64 @@
-# mono_camera_capture 包说明
+# mono_camera_capture（RealSense D435 驱动）
 
-`mono_camera_capture` 是 `detect_ws` 中的单目 USB 摄像头采集包。
+包名和可执行文件名为兼容旧工程而保留；内部已经不再使用普通单目 USB 摄像头，
+而是直接通过 `librealsense2` 驱动 Intel RealSense D435。
 
-它的职责很单一：
+## 功能
 
-```text
-打开 USB 摄像头
-  -> 设置采集格式、分辨率、帧率
-  -> 读取图像帧
-  -> 发布 sensor_msgs/msg/Image
-  -> 供后续 YOLO 节点订阅
-```
+- 启动 D435 彩色 BGR8 流；
+- 可选启动 Z16 深度流；
+- 将深度对齐到彩色光学坐标系；
+- 把深度统一转换为 ROS `16UC1` 毫米格式；
+- 从 D435 流 profile 发布真实 `CameraInfo`；
+- 支持序列号选择、红外投射器和激光功率设置；
+- USB 采集失败后自动停止并重连；
+- 支持 RGB-D 与 RGB-only 两套配置。
 
-本包不会修改系统硬件配置、驱动配置、udev 规则、网络接口或其他工作空间。
-
-## 节点信息
-
-节点名：
+## 依赖
 
 ```text
-mono_camera_node
+ROS 2 rclcpp/rcl_interfaces/sensor_msgs
+Intel librealsense2 + development headers
 ```
 
-可执行文件：
+本包不依赖 `usb_cam`、OpenCV `VideoCapture` 或 `/dev/video0`。
 
-```text
-mono_camera_node
-```
-
-默认发布话题：
-
-```text
-/camera/image_raw
-/camera/camera_info
-```
-
-默认图像编码：
-
-```text
-bgr8
-```
-
-## 参数文件
-
-默认参数文件：
-
-```text
-config/mono_camera.yaml
-```
-
-主要参数：
-
-```yaml
-device_path: "/dev/video0"
-fourcc: "MJPG"
-width: 1280
-height: 720
-fps: 30.0
-output_encoding: "bgr8"
-```
-
-后续调试摄像头时，优先修改这个 YAML 文件，不需要改 C++ 源码。
-
-## 编译
-
-在工作空间根目录执行：
+安装 SDK：
 
 ```bash
-cd ~/detect_ws
-source /opt/ros/humble/setup.bash
-colcon build --packages-select mono_camera_capture
-source install/setup.bash
+./tools/install_librealsense_d435.sh
 ```
+
+请优先使用该脚本安装的 ROS 软件源版本。某些独立安装的 librealsense 2.58
+构建会导出其自带的 Fast DDS 符号，并与 ROS 2 Humble 默认 RMW 冲突；本包在
+构建时会固定实际选中的 SDK 运行库目录。
 
 ## 启动
 
-```bash
-ros2 launch mono_camera_capture mono_camera.launch.py
-```
-
-启动后查看图像话题频率：
+RGB-D：
 
 ```bash
-ros2 topic hz /camera/image_raw
+ros2 launch mono_camera_capture d435_rgbd.launch.py
 ```
 
-## 修改启动话题
-
-如果需要修改发布话题：
+RGB-only：
 
 ```bash
-ros2 launch mono_camera_capture mono_camera.launch.py \
-  image_topic:=/camera/image_raw \
-  camera_info_topic:=/camera/camera_info
+ros2 launch mono_camera_capture d435_rgb_only.launch.py
 ```
 
-默认已经是 `/camera/image_raw`，通常不需要改。
+历史入口 `mono_camera.launch.py` 仍可使用，默认等价于 RGB-D 模式。
 
-## 后续接入 ros2_yolos_cpp
+## 配置
 
-后续接入 `ros2_yolos_cpp` 时，不要让 YOLO 包再启动相机，避免抢占 `/dev/video0`：
+- `config/d435_rgbd.yaml`
+- `config/d435_rgb_only.yaml`
 
-```bash
-ros2 launch ros2_yolos_cpp detector.launch.py \
-  start_camera:=false \
-  image_topic:=/camera/image_raw \
-  model_path:=/path/to/model.onnx \
-  labels_path:=/path/to/labels.txt
-```
-
-## 调试建议
-
-先单独启动本采集节点，确认：
+RGB-D 默认话题：
 
 ```text
-/camera/image_raw 存在
-ros2 topic hz /camera/image_raw 接近设定帧率
-图像没有明显卡顿或丢帧
+/camera/color/image_raw
+/camera/color/camera_info
+/camera/aligned_depth_to_color/image_raw
+/camera/aligned_depth_to_color/camera_info
 ```
-
-确认采集稳定后，再启动 YOLO 检测节点。

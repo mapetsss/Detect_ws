@@ -42,7 +42,7 @@
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>lifecycle_msgs</exec_depend>
-  <exec_depend>usb_cam</exec_depend>
+  <exec_depend>mono_camera_capture</exec_depend>
   <exec_depend>rosidl_default_runtime</exec_depend>
 
   <!-- Message generation -->

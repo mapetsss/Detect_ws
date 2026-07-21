@@ -7,7 +7,9 @@ log/
 yolo_test_frames/
 flight_logs/
 camera_frame_*.jpg
+d435_color_*.jpg
 calibration/images/
+recordings/
 
 # Python caches
 __pycache__/

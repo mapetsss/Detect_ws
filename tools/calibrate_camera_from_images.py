@@ -10,6 +10,8 @@ import cv2
 import numpy as np
 import yaml
 
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 
 def make_camera_info_yaml(image_width, image_height, camera_matrix, dist_coeffs):
     fx = float(camera_matrix[0, 0])
@@ -21,7 +23,7 @@ def make_camera_info_yaml(image_width, image_height, camera_matrix, dist_coeffs)
     return {
         "image_width": int(image_width),
         "image_height": int(image_height),
-        "camera_name": "mono_usb_camera",
+        "camera_name": "realsense_d435_color",
         "camera_matrix": {
             "rows": 3,
             "cols": 3,
@@ -62,7 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description="离线棋盘格相机标定")
     parser.add_argument(
         "--images-dir",
-        default="/home/banana/detect_ws/calibration/images",
+        default=os.path.join(PROJECT_ROOT, "calibration", "images"),
         help="棋盘格图片目录",
     )
     parser.add_argument("--cols", type=int, default=9, help="棋盘格内角点列数")
@@ -70,7 +72,7 @@ def main():
     parser.add_argument("--square", type=float, default=0.03, help="方块边长，单位米")
     parser.add_argument(
         "--output",
-        default="/home/banana/detect_ws/calibration/camera_calibration.yaml",
+        default=os.path.join(PROJECT_ROOT, "calibration", "camera_calibration.yaml"),
         help="输出 YAML 文件路径",
     )
     args = parser.parse_args()
@@ -154,11 +156,12 @@ def main():
     print(f"标定完成，RMS reprojection error: {rms:.4f}")
     print(f"结果已保存: {args.output}")
     print("")
-    print("填入 ros2_yolos_cpp/config/default_params.yaml 的值：")
-    print(f"camera_fx: {camera_matrix[0, 0]:.6f}")
-    print(f"camera_fy: {camera_matrix[1, 1]:.6f}")
-    print(f"camera_cx: {camera_matrix[0, 2]:.6f}")
-    print(f"camera_cy: {camera_matrix[1, 2]:.6f}")
+    print("D435 通常直接使用设备发布的 /camera/color/camera_info。")
+    print("以下值仅供核对自定义标定结果：")
+    print(f"fx: {camera_matrix[0, 0]:.6f}")
+    print(f"fy: {camera_matrix[1, 1]:.6f}")
+    print(f"cx: {camera_matrix[0, 2]:.6f}")
+    print(f"cy: {camera_matrix[1, 2]:.6f}")
 
     return 0
 

@@ -1,226 +1,57 @@
-# Detector Parameter Guide
+# D435 检测参数指南
 
-本文档说明 `ros2_yolos_cpp` 中检测节点 `/yolos_detector` 的关键参数应该如何修改，以及这些参数分别影响什么结果。
+## 模式选择
 
-## 参数修改入口
-
-当前 detector 的参数主要来自两个地方：
-
-1. launch 启动参数
-2. YAML 参数文件
-
-对应文件：
-
-- launch 文件：[launch/detector.launch.py](/home/ding/Documents/code/ros2_ws/src/ros2_yolos_cpp/launch/detector.launch.py:1)
-- 默认 YAML 文件：[config/default_params.yaml](/home/ding/Documents/code/ros2_ws/src/ros2_yolos_cpp/config/default_params.yaml:1)
-
-## 一、必须修改的参数
-
-这些参数不改，节点通常无法正确工作，或者算出来的实际距离没有意义。
-
-### 1. `model_path`
-
-含义：YOLO ONNX 模型路径。  
-修改位置：launch 命令传参。  
-示例：
-
-```bash
-model_path:=/home/ding/models/yolo11n.onnx
-```
-
-### 2. `labels_path`
-
-含义：类别名称文件路径。  
-修改位置：launch 命令传参。  
-示例：
-
-```bash
-labels_path:=/home/ding/models/coco.names
-```
-
-### 3. `camera_fx`
-
-含义：相机 x 方向焦距，单位是像素。  
-修改位置：YAML 文件。  
-要求：使用真实标定值，不能长期使用占位值。
-
-### 4. `camera_fy`
-
-含义：相机 y 方向焦距，单位是像素。  
-修改位置：YAML 文件。  
-要求：使用真实标定值。
-
-### 5. `camera_cx`
-
-含义：相机主点的 x 坐标，单位是像素。  
-修改位置：YAML 文件。  
-要求：使用真实标定值。
-
-### 6. `camera_cy`
-
-含义：相机主点的 y 坐标，单位是像素。  
-修改位置：YAML 文件。  
-要求：使用真实标定值。
-
-### 7. `target_plane_distance_m`
-
-含义：相机到目标所在平面的已知前向距离，单位是米。  
-修改位置：YAML 文件。  
-要求：必须与你的真实场景一致。
-
-这个参数直接参与实际距离计算：
-
-```text
-X = Z * (u - cx) / fx
-Y = Z * (v - cy) / fy
-```
-
-这里的 `Z` 就是 `target_plane_distance_m`。
-
-## 二、通常需要确认的参数
-
-这些参数不是每次都要改，但在换模型、换相机话题、换部署环境时需要确认。
-
-### 1. `image_topic`
-
-含义：输入图像话题。  
-修改位置：launch 命令传参。  
-默认值：
-
-```bash
-/camera/image_raw
-```
-
-如果你的相机驱动发布的是别的话题，需要改成对应名称，例如：
-
-```bash
-image_topic:=/usb_cam/image_raw
-```
-
-### 2. `conf_threshold`
-
-含义：置信度阈值。  
-修改位置：launch 命令传参或 YAML。  
-建议：
-
-- 漏检较多：适当降低
-- 误检较多：适当提高
-
-### 3. `use_gpu`
-
-含义：是否启用 GPU 推理。  
-修改位置：launch 命令传参。  
-建议：
-
-- 已正确配置 GPU 推理环境：`true`
-- 否则：`false`
-
-## 三、一般可以先保持默认的参数
-
-### 1. `nms_threshold`
-
-含义：NMS 阈值。  
-如果没有明显重复框问题，通常可以先保持默认。
-
-### 2. `yolo_version`
-
-含义：YOLO 版本选择。  
-默认 `auto` 一般足够。
-
-### 3. `publish_timing`
-
-含义：是否发布耗时统计。  
-调试性能时可开启，正常使用不是必须。
-
-## 四、建议直接修改的 YAML 段落
-
-你最常改的是这个部分：
-
-文件：[config/default_params.yaml](/home/ding/Documents/code/ros2_ws/src/ros2_yolos_cpp/config/default_params.yaml:4)
+RGB-D 使用 `config/default_params.yaml`，其中：
 
 ```yaml
-/**:
-  ros__parameters:
-    model_path: ""
-    labels_path: ""
-    use_gpu: false
-    yolo_version: "auto"
-    conf_threshold: 0.4
-    nms_threshold: 0.45
-    publish_timing: false
-
-    camera_fx: 812.4
-    camera_fy: 809.7
-    camera_cx: 323.1
-    camera_cy: 242.8
-    target_plane_distance_m: 2.0
+use_depth: true
+depth_sample_radius_px: 3
+min_depth_m: 0.15
+max_depth_m: 10.0
+max_depth_age_s: 0.20
 ```
 
-其中：
+RGB-only 使用 `config/rgb_only_params.yaml`，其中 `use_depth: false`。
 
-- `model_path`、`labels_path` 也可以放在 launch 命令里覆盖
-- `camera_fx`、`camera_fy`、`camera_cx`、`camera_cy`、`target_plane_distance_m` 最好固定写在你自己的参数文件中
+## YOLO 参数
 
-## 五、推荐做法
+- `model_path`：ONNX 模型，必填；
+- `labels_path`：类别文件，必填；
+- `conf_threshold`：漏检多时降低，误检多时提高；
+- `nms_threshold`：控制重叠框抑制；
+- `use_gpu`：仅在 ONNX Runtime GPU/CUDA 环境正确时开启；
+- `yolo_version`：默认 `auto`。
 
-不建议直接改默认文件作为长期方案。更推荐复制一份你自己的参数文件，例如：
+## D435 深度参数
 
-```bash
-cp src/ros2_yolos_cpp/config/default_params.yaml src/ros2_yolos_cpp/config/my_detector_params.yaml
-```
+`depth_sample_radius_px` 控制目标中心周围的取样窗口。默认 3 表示使用 `7×7` 窗口，
+筛除 0、NaN 和范围外深度后取中位数。深度边缘抖动明显时可以增大到 5；小目标不宜过大。
 
-然后只修改你自己的：
+`min_depth_m` 和 `max_depth_m` 用于过滤 D435 无效值及场景外数据，应按实际工作距离设置。
 
-- `camera_fx`
-- `camera_fy`
-- `camera_cx`
-- `camera_cy`
-- `target_plane_distance_m`
+`max_depth_age_s` 限制彩色与深度时间戳差。原生 D435 节点成组采集并使用同一 ROS 时间戳，
+正常情况下远小于默认 0.20 秒。
 
-启动时指定：
+## 不再使用的参数
 
-```bash
-ros2 launch ros2_yolos_cpp detector.launch.py \
-  model_path:=/path/to/model.onnx \
-  labels_path:=/path/to/labels.txt \
-  image_topic:=/camera/image_raw \
-  params_file:=/home/ding/Documents/code/ros2_ws/src/ros2_yolos_cpp/config/my_detector_params.yaml
-```
-
-## 六、修改后如何检查是否生效
-
-启动并激活节点后，可以查看这些结果话题：
-
-```bash
-ros2 topic echo /yolos_detector/offset_px
-ros2 topic echo /yolos_detector/offset_m
-ros2 topic echo /yolos_detector/distance_m
-```
-
-如果你只关心最终计算结果，重点看：
-
-```bash
-ros2 topic echo /yolos_detector/distance_m
-```
-
-返回格式：
+旧版本的以下参数已经删除：
 
 ```text
-[planar_distance_m, line_distance_m]
+camera_fx camera_fy camera_cx camera_cy target_plane_distance_m
 ```
 
-其中：
+内参直接来自 `/camera/color/camera_info`，前向距离直接来自 D435 对齐深度，不再依赖
+手工填写的固定目标平面。
 
-- 第 1 个值：目标在目标平面内相对中心的距离
-- 第 2 个值：相机到目标点的直线距离
+## 输出解释
 
-## 七、最小修改清单
+```text
+offset_px = [u - width/2, v - height/2]
+offset_m  = [X, Y]
+distance_m = [Z, sqrt(X² + Y² + Z²)]
+```
 
-在你自己的项目环境里，至少确认这 4 件事：
+`X` 向图像右侧，`Y` 向图像下方，`Z` 沿相机光轴向前，单位米。
 
-1. `model_path` 是否正确
-2. `labels_path` 是否正确
-3. `image_topic` 是否和相机驱动一致
-4. `camera_fx`、`camera_fy`、`camera_cx`、`camera_cy`、`target_plane_distance_m` 是否替换成真实值
-
-如果这几项没有改对，`/yolos_detector/distance_m` 的结果就不可信。
+RGB-only 模式只输出 `detections`、`offset_px` 和可选 `timing`。
