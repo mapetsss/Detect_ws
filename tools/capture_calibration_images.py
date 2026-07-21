@@ -2,7 +2,7 @@
 """从 ROS 2 图像话题手动保存棋盘格标定图片。
 
 用法：
-  python3 tools/capture_calibration_images.py --topic /camera/image_raw
+  python3 tools/capture_calibration_images.py --topic /camera/color/image_raw
 
 程序运行后：
   - 每次按 Enter 保存当前最新图像
@@ -19,6 +19,8 @@ import rclpy
 from cv_bridge import CvBridge
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class CalibrationImageCapture:
@@ -55,10 +57,12 @@ class CalibrationImageCapture:
 
 def main():
     parser = argparse.ArgumentParser(description="从 ROS 2 图像话题保存相机标定图片")
-    parser.add_argument("--topic", default="/camera/image_raw", help="输入图像话题")
+    parser.add_argument(
+        "--topic", default="/camera/color/image_raw", help="D435 彩色图像话题"
+    )
     parser.add_argument(
         "--output-dir",
-        default="/home/banana/detect_ws/calibration/images",
+        default=os.path.join(PROJECT_ROOT, "calibration", "images"),
         help="图片保存目录",
     )
     parser.add_argument("--prefix", default="chessboard", help="图片文件名前缀")
@@ -85,7 +89,7 @@ def main():
 
             frame = capture.get_latest_frame()
             if frame is None:
-                print("还没有收到图像，请确认 /camera/image_raw 正在发布。")
+                print("还没有收到图像，请确认 /camera/color/image_raw 正在发布。")
                 continue
 
             filename = os.path.join(args.output_dir, f"{args.prefix}_{saved_count:04d}.png")

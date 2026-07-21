@@ -229,7 +229,11 @@ class YoloCameraVisualTester(Node):
 
 def parse_args():
     parser = argparse.ArgumentParser(description="测试单目摄像头上的 robocup YOLO 识别可视化效果")
-    parser.add_argument("--image-topic", default="/camera/image_raw", help="相机图像话题")
+    parser.add_argument(
+        "--image-topic",
+        default="/camera/color/image_raw",
+        help="RealSense D435 彩色图像话题",
+    )
     parser.add_argument("--detections-topic", default="/yolos_detector/detections", help="检测结果话题")
     parser.add_argument("--service", default="/yolos_detector/detect", help="检测服务名")
     parser.add_argument("--class-name", default="robocup", help="只显示这个类别；留空则显示全部")

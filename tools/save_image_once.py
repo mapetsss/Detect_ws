@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 ROS 2 图像话题保存图片，替代未安装的 image_view/image_saver。"""
+"""从 RealSense D435 彩色图像话题保存图片。"""
 
 import argparse
 import os
@@ -11,6 +11,8 @@ import rclpy
 from cv_bridge import CvBridge
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class ImageSaver:
@@ -54,11 +56,13 @@ class ImageSaver:
 
 def main():
     parser = argparse.ArgumentParser(description="保存 ROS 2 图像话题中的图片")
-    parser.add_argument("--topic", default="/camera/image_raw", help="图像话题名")
+    parser.add_argument(
+        "--topic", default="/camera/color/image_raw", help="D435 彩色图像话题"
+    )
     parser.add_argument(
         "--output",
-        default="/home/banana/detect_ws/camera_frame_%04i.jpg",
-        help="输出文件格式，例如 /home/banana/detect_ws/camera_frame_%04i.jpg",
+        default=os.path.join(PROJECT_ROOT, "d435_color_%04i.jpg"),
+        help="输出文件格式，例如 /path/to/d435_color_%04i.jpg",
     )
     parser.add_argument("--count", type=int, default=1, help="保存图片数量")
     parser.add_argument("--timeout", type=float, default=5.0, help="最长等待时间，单位秒")

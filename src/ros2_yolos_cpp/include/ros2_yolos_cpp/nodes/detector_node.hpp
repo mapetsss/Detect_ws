@@ -8,6 +8,7 @@
 #include <mutex>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp_lifecycle/lifecycle_node.hpp>
+#include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <std_msgs/msg/header.hpp>
@@ -35,21 +36,55 @@ class ROS2_YOLOS_CPP_PUBLIC YolosDetectorNode : public rclcpp_lifecycle::Lifecyc
     CallbackReturn on_shutdown(const rclcpp_lifecycle::State& state) override;
 
    private:
+    struct CameraIntrinsics {
+        double fx{0.0};
+        double fy{0.0};
+        double cx{0.0};
+        double cy{0.0};
+        int width{0};
+        int height{0};
+        bool valid{false};
+    };
+
+    struct Point3D {
+        double x{0.0};
+        double y{0.0};
+        double z{0.0};
+    };
+
     void declareParameters();
     YolosConfig loadConfig();
     void imageCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg);
+    void depthImageCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg);
+    void cameraInfoCallback(const sensor_msgs::msg::CameraInfo::ConstSharedPtr& msg);
     void detectServiceCallback(const std::shared_ptr<srv::DetectImage::Request> request,
                                std::shared_ptr<srv::DetectImage::Response> response);
-    vision_msgs::msg::Detection2DArray processFrame(const cv::Mat& frame, const std_msgs::msg::Header& header);
+    vision_msgs::msg::Detection2DArray processFrame(
+        const cv::Mat& frame,
+        const cv::Mat& depth_m,
+        const CameraIntrinsics& intrinsics,
+        const std_msgs::msg::Header& header);
+    bool deprojectDetection(
+        const vision_msgs::msg::Detection2D& detection,
+        const cv::Mat& depth_m,
+        const CameraIntrinsics& intrinsics,
+        Point3D& point) const;
+    double sampleDepthMeters(const cv::Mat& depth_m, int center_x, int center_y) const;
 
     std::unique_ptr<IDetectorAdapter> detector_;
     rclcpp::CallbackGroup::SharedPtr inference_cb_group_;
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr depth_image_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_sub_;
     rclcpp::Service<srv::DetectImage>::SharedPtr detect_service_;
     std::mutex latest_frame_mutex_;
     cv::Mat latest_frame_;
+    cv::Mat latest_depth_m_;
     std_msgs::msg::Header latest_header_;
+    std_msgs::msg::Header latest_depth_header_;
+    CameraIntrinsics latest_intrinsics_;
     bool has_latest_frame_{false};
+    bool has_latest_depth_{false};
 
     rclcpp_lifecycle::LifecyclePublisher<vision_msgs::msg::Detection2DArray>::SharedPtr det_pub_;
     rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Int32MultiArray>::SharedPtr offset_pub_;
@@ -58,13 +93,12 @@ class ROS2_YOLOS_CPP_PUBLIC YolosDetectorNode : public rclcpp_lifecycle::Lifecyc
     rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64MultiArray>::SharedPtr timing_pub_;
 
     std::string model_path_, labels_path_, yolo_version_;
-    bool use_gpu_{false}, publish_timing_{false};
+    bool use_gpu_{false}, publish_timing_{false}, use_depth_{true};
     float conf_threshold_{0.4f}, nms_threshold_{0.45f};
-    double camera_fx_{800.0};
-    double camera_fy_{800.0};
-    double camera_cx_{320.0};
-    double camera_cy_{240.0};
-    double target_plane_distance_m_{2.0};
+    int depth_sample_radius_px_{3};
+    double min_depth_m_{0.15};
+    double max_depth_m_{10.0};
+    double max_depth_age_s_{0.20};
 };
 
 }  // namespace ros2_yolos_cpp
