@@ -6,10 +6,11 @@
 ## RGB-D 模式
 
 ```bash
-ros2 launch ros2_yolos_cpp detector.launch.py \
-  model_path:=/path/to/model.onnx \
-  labels_path:=/path/to/classes.txt
+ros2 launch ros2_yolos_cpp detector.launch.py
 ```
+
+默认加载包内的 `models/drone_yolo26n_480x640.onnx`，对应 D435 的
+`640×480` 彩色流和 `monkey/kq/wolf/tiger/ele` 五个类别。
 
 默认同时启动本工作空间的原生 D435 节点，并订阅：
 
@@ -30,9 +31,7 @@ Y = (v - cy) × Z / fy
 ## RGB-only 模式
 
 ```bash
-ros2 launch ros2_yolos_cpp detector_rgb_only.launch.py \
-  model_path:=/path/to/model.onnx \
-  labels_path:=/path/to/classes.txt
+ros2 launch ros2_yolos_cpp detector_rgb_only.launch.py
 ```
 
 该入口使用 `d435_rgb_only.yaml`，不启动深度传感器，检测器也不订阅深度。它只发布
@@ -74,8 +73,8 @@ ros2 lifecycle set /yolos_detector activate
 
 | 参数 | 默认值 | 说明 |
 |---|---:|---|
-| `model_path` | 必填 | ONNX 模型 |
-| `labels_path` | 必填 | 类别文件 |
+| `model_path` | 包内 YOLO26n | ONNX 模型；可通过 launch 参数覆盖 |
+| `labels_path` | 包内五类别文件 | 类别文件；顺序必须与模型一致 |
 | `use_gpu` | `false` | 使用 ONNX Runtime GPU |
 | `conf_threshold` | `0.4` | 置信度阈值 |
 | `nms_threshold` | `0.45` | NMS 阈值 |
@@ -103,3 +102,17 @@ ros2 launch ros2_yolos_cpp detector.launch.py \
 ```
 
 RGB-only 外部相机可在同一入口增加 `use_depth:=false`。
+
+## 更换模型
+
+默认部署模型随 ROS 包安装，因此构建后无需填写绝对路径。需要临时使用其他模型时可覆盖：
+
+```bash
+ros2 launch ros2_yolos_cpp detector.launch.py \
+  model_path:=/path/to/model.onnx \
+  labels_path:=/path/to/classes.txt \
+  yolo_version:=auto
+```
+
+当前模型的导出形状、类别、训练指标和 SHA-256 记录在
+`models/model_manifest.yaml`。更换文件时应同步更新 `classes.txt` 和清单。

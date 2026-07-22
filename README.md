@@ -181,18 +181,17 @@ python3 tools/test_yolo_camera_visual.py
 RGB-D：
 
 ```bash
-ros2 launch ros2_yolos_cpp detector.launch.py \
-  model_path:=/path/to/model.onnx \
-  labels_path:=/path/to/classes.txt
+ros2 launch ros2_yolos_cpp detector.launch.py
 ```
 
 RGB-only：
 
 ```bash
-ros2 launch ros2_yolos_cpp detector_rgb_only.launch.py \
-  model_path:=/path/to/model.onnx \
-  labels_path:=/path/to/classes.txt
+ros2 launch ros2_yolos_cpp detector_rgb_only.launch.py
 ```
+
+两个入口默认使用已经随包安装的 YOLO26n 五类别模型，固定输入为 `640×480`，
+与当前 D435 彩色流分辨率一致。
 
 检测器是生命周期节点，启动后执行：
 
@@ -209,16 +208,22 @@ python3 tools/test_yolo_camera_visual.py
 
 ## 更换 YOLO 模型
 
-检测器直接读取 ONNX 文件，因此更换模型不需要重新编译工作空间。模型必须是
-当前 YOLOs-CPP 支持的 ONNX 检测模型，不能把训练得到的 `.pt` 文件直接传给
-`model_path`；应先用对应训练框架导出为 `.onnx`。
+检测器直接读取 ONNX 文件。通过 launch 参数临时更换模型不需要重新编译工作空间；
+若替换包内默认模型，则需要重新构建以更新 `install/`。模型必须是当前 YOLOs-CPP
+支持的 ONNX 检测模型，不能把训练得到的 `.pt` 文件直接传给 `model_path`；应先用
+对应训练框架导出为 `.onnx`。
 
-仓库当前示例模型和类别文件位于：
+当前默认部署文件位于：
 
 ```text
-src/models/best.onnx
-src/models/classes.txt
+src/ros2_yolos_cpp/models/drone_yolo26n_480x640.onnx
+src/ros2_yolos_cpp/models/classes.txt
+src/ros2_yolos_cpp/models/model_manifest.yaml
 ```
+
+模型类别依次为 `monkey`、`kq`、`wolf`、`tiger`、`ele`。清单记录了导出形状、
+训练指标和 SHA-256。`src/models/` 下的单类别 `robocup` 模型是旧版遗留文件，
+当前 launch 不再使用。
 
 `classes.txt` 每行一个类别，行号从 0 开始，顺序必须与模型输出类别 ID 完全
 一致。例如三类别模型应写成：
@@ -249,19 +254,14 @@ ros2 launch ros2_yolos_cpp detector_rgb_only.launch.py \
   use_gpu:=false
 ```
 
-也可以直接使用仓库中的模型：
+使用仓库中的默认模型无需再传路径：
 
 ```bash
-ros2 launch ros2_yolos_cpp detector.launch.py \
-  model_path:="$(realpath src/models/best.onnx)" \
-  labels_path:="$(realpath src/models/classes.txt)"
+ros2 launch ros2_yolos_cpp detector.launch.py
 ```
 
-如果 `yolo_version: "auto"` 无法正确识别模型，可在
-`src/ros2_yolos_cpp/config/default_params.yaml`（RGB-D）或
-`src/ros2_yolos_cpp/config/rgb_only_params.yaml`（RGB-only）中指定
-`v7`、`v8`、`v10`、`v11`、`v26` 或 `nas`。修改安装到工作空间的 YAML 前，
-需要重新执行 `colcon build --packages-select ros2_yolos_cpp`。
+默认 `yolo_version:=v26`。临时模型来自其他系列时，可在 launch 命令中传入
+`yolo_version:=auto`，也可明确指定 `v7`、`v8`、`v10`、`v11`、`v26` 或 `nas`。
 
 模型切换后需要重新启动检测器，并重新执行生命周期切换：
 

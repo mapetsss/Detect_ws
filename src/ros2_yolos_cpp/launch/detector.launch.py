@@ -13,12 +13,23 @@ from launch_ros.substitutions import FindPackageShare
 def generate_launch_description():
     """Launch YOLO detector node as composable lifecycle node."""
 
+    package_share = FindPackageShare("ros2_yolos_cpp")
+    default_model = PathJoinSubstitution(
+        [package_share, "models", "drone_yolo26n_480x640.onnx"]
+    )
+    default_labels = PathJoinSubstitution([package_share, "models", "classes.txt"])
+
     # Declare launch arguments
     model_path_arg = DeclareLaunchArgument(
-        "model_path", description="Path to ONNX model file"
+        "model_path", default_value=default_model, description="Path to ONNX model file"
     )
     labels_path_arg = DeclareLaunchArgument(
-        "labels_path", description="Path to class names file"
+        "labels_path",
+        default_value=default_labels,
+        description="Path to class names file",
+    )
+    yolo_version_arg = DeclareLaunchArgument(
+        "yolo_version", default_value="v26", description="YOLO model version"
     )
     use_gpu_arg = DeclareLaunchArgument(
         "use_gpu", default_value="false", description="Enable GPU inference"
@@ -106,6 +117,7 @@ def generate_launch_description():
                         "model_path": LaunchConfiguration("model_path"),
                         "labels_path": LaunchConfiguration("labels_path"),
                         "use_gpu": LaunchConfiguration("use_gpu"),
+                        "yolo_version": LaunchConfiguration("yolo_version"),
                         "use_depth": LaunchConfiguration("use_depth"),
                         "conf_threshold": LaunchConfiguration("conf_threshold"),
                         "nms_threshold": 0.45,
@@ -127,6 +139,7 @@ def generate_launch_description():
         [
             model_path_arg,
             labels_path_arg,
+            yolo_version_arg,
             use_gpu_arg,
             use_depth_arg,
             conf_threshold_arg,

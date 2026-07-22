@@ -281,6 +281,12 @@ install(DIRECTORY config/
   DESTINATION share/${PROJECT_NAME}/config
 )
 
+# Install the deployment model next to the package resources so launch files
+# work from both the source workspace and an installed ROS environment.
+install(DIRECTORY models/
+  DESTINATION share/${PROJECT_NAME}/models
+)
+
 # =============================================================================
 # Testing
 # =============================================================================
