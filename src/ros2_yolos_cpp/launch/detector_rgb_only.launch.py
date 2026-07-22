@@ -8,9 +8,22 @@ from launch_ros.substitutions import FindPackageShare
 
 
 def generate_launch_description():
+    package_share = FindPackageShare("ros2_yolos_cpp")
+    default_model = PathJoinSubstitution(
+        [package_share, "models", "drone_yolo26n_480x640.onnx"]
+    )
+    default_labels = PathJoinSubstitution([package_share, "models", "classes.txt"])
+
     args = [
-        DeclareLaunchArgument("model_path", description="Path to ONNX model"),
-        DeclareLaunchArgument("labels_path", description="Path to class labels"),
+        DeclareLaunchArgument(
+            "model_path", default_value=default_model, description="Path to ONNX model"
+        ),
+        DeclareLaunchArgument(
+            "labels_path",
+            default_value=default_labels,
+            description="Path to class labels",
+        ),
+        DeclareLaunchArgument("yolo_version", default_value="v26"),
         DeclareLaunchArgument("use_gpu", default_value="false"),
         DeclareLaunchArgument("conf_threshold", default_value="0.4"),
         DeclareLaunchArgument("image_topic", default_value="/camera/color/image_raw"),
@@ -63,6 +76,7 @@ def generate_launch_description():
                         "model_path": LaunchConfiguration("model_path"),
                         "labels_path": LaunchConfiguration("labels_path"),
                         "use_gpu": LaunchConfiguration("use_gpu"),
+                        "yolo_version": LaunchConfiguration("yolo_version"),
                         "use_depth": False,
                         "conf_threshold": LaunchConfiguration("conf_threshold"),
                         "nms_threshold": 0.45,

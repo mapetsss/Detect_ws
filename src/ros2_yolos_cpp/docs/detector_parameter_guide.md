@@ -16,12 +16,12 @@ RGB-only 使用 `config/rgb_only_params.yaml`，其中 `use_depth: false`。
 
 ## YOLO 参数
 
-- `model_path`：ONNX 模型，必填；
-- `labels_path`：类别文件，必填；
+- `model_path`：默认使用包内 `models/drone_yolo26n_480x640.onnx`，可覆盖；
+- `labels_path`：默认使用包内 `models/classes.txt`，类别顺序必须与模型一致；
 - `conf_threshold`：漏检多时降低，误检多时提高；
 - `nms_threshold`：控制重叠框抑制；
 - `use_gpu`：仅在 ONNX Runtime GPU/CUDA 环境正确时开启；
-- `yolo_version`：默认 `auto`。
+- `yolo_version`：launch 默认 `v26`；更换其他系列模型时一并覆盖。
 
 ## D435 深度参数
 
