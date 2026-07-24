@@ -9,6 +9,7 @@ find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(mavros_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
@@ -40,9 +41,38 @@ ament_target_dependencies(wildlife_mission_node
   std_srvs
 )
 
+add_executable(small_grid_test_node
+  src/small_grid_test_node.cpp
+)
+
+target_compile_features(small_grid_test_node PUBLIC cxx_std_17)
+
+ament_target_dependencies(small_grid_test_node
+  rclcpp
+  geometry_msgs
+  mavros_msgs
+  nav_msgs
+  std_msgs
+  std_srvs
+)
+
+add_executable(serial_route_bridge_node
+  src/serial_route_bridge_node.cpp
+)
+
+target_compile_features(serial_route_bridge_node PUBLIC cxx_std_17)
+
+ament_target_dependencies(serial_route_bridge_node
+  rclcpp
+  std_msgs
+  std_srvs
+)
+
 install(TARGETS
   offboard_mission_node
   wildlife_mission_node
+  small_grid_test_node
+  serial_route_bridge_node
   RUNTIME DESTINATION lib/${PROJECT_NAME}
 )
 

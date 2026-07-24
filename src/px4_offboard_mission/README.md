@@ -1,9 +1,11 @@
 # px4_offboard_mission
 
-本包包含两个 MAVROS/PX4 Offboard 节点：
+本包包含 MAVROS/PX4 Offboard 节点和串口航线桥接节点：
 
 - `offboard_mission_node`：基础演示任务，保留。
 - `wildlife_mission_node`：地面站航线驱动的 9 x 7 方格遍历任务主节点。
+- `small_grid_test_node`：固定小范围方格测试任务，用于验证雷达定位和 local 坐标飞行精度。
+- `serial_route_bridge_node`：读取树莓派串口航点，归一化后输入 `wildlife_mission_node`。
 
 ## wildlife_mission_node
 
@@ -62,6 +64,25 @@ IDLE
 | `/vision/animal_report` | `std_msgs/msg/String` | 视觉预留 |
 | `/vision/target_offset` | `geometry_msgs/msg/Vector3Stamped` | 视觉预留 |
 
+### 串口航线上传
+
+`wildlife_mission.launch.py` 默认同时启动 `serial_route_bridge_node`。桥接节点优先读取
+`/dev/serial0`；如果该端口打不开，会继续尝试当前 DAP 的稳定 by-id 路径和 `/dev/ttyACM0`。
+串口参数为 `115200 8N1`、无流控。收到一整行合法航点后发布到
+`/mission/route_upload`，再调用 `/mission/start`；后续定位检查、OFFBOARD、起飞和
+航点执行仍由 `wildlife_mission_node` 完成。
+
+串口一行数据必须以 `\n` 结尾，支持空格、逗号或分号分隔，也兼容可选 `ROUTE` 前缀：
+
+```text
+A3B1 A3B2 A2B2 A1B2
+A3B1,A3B2,A2B2,A1B2
+ROUTE A3B1 A3B2 A2B2 A1B2
+```
+
+桥接节点只接受 `A1..A9`、`B1..B7`。内核日志、登录提示、乱码和非法航点会被丢弃并
+打印 ROS WARN，不会发布给飞控。
+
 ### 关键参数
 
 配置文件：`config/wildlife_mission.yaml`
@@ -85,6 +106,106 @@ source /opt/ros/humble/setup.bash
 colcon build --packages-select px4_offboard_mission --symlink-install
 source install/setup.bash
 ros2 launch px4_offboard_mission wildlife_mission.launch.py
+```
+
+### 独立启动雷达定位链路
+
+飞行节点不直接启动 MID360、FAST-LIO 或 `drone_bridge`，只依赖 MAVROS 已经输出的新鲜
+`/mavros/local_position/pose`。需要先单独启动雷达定位与 PX4 外部里程计链路：
+
+```bash
+cd /home/banana/detect_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+ros2 launch px4_offboard_mission radar_localization.launch.py
+```
+
+该 launch 会依次启动 `/home/banana/fastlio_ws` 中的 Livox MID360、FAST-LIO、MAVROS
+和 FAST-LIO 到 MAVROS odometry 桥接。所有进程都由 ROS launch 前台管理，不使用后台
+`&`；按 `Ctrl-C` 停止 `radar_localization.launch.py` 后，会向这些子进程发送关闭信号，
+避免残留进程影响下一次启动。
+
+默认飞控串口为当前 CH340 转串口：
+
+```bash
+fcu_url:=/dev/ttyUSB0:921600
+```
+
+如果现场 CH340 枚举成其他设备，启动时显式指定：
+
+```bash
+ros2 launch px4_offboard_mission radar_localization.launch.py fcu_url:=/dev/ttyUSB1:921600
+```
+
+也可以使用更稳定的 by-id 路径：
+
+```bash
+ros2 launch px4_offboard_mission radar_localization.launch.py fcu_url:=/dev/serial/by-id/<CH340设备>:921600
+```
+
+可选参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `fastlio_ws` | `/home/banana/fastlio_ws` | 雷达定位工作区 |
+| `fcu_url` | `/dev/ttyUSB0:921600` | MAVROS 飞控串口 |
+| `start_delay_s` | `3.0` | 各进程启动间隔 |
+| `use_mavros` | `true` | 是否启动 MAVROS |
+| `use_drone_bridge` | `true` | 是否启动 FAST-LIO 到 MAVROS odometry 桥 |
+
+### small_grid_test_node
+
+`small_grid_test_node` 是独立测试节点，不接收地面站航点，不启动串口桥接，也不订阅视觉处理
+topic。固定路线为：
+
+```text
+A9B1 -> A8B1 -> A7B1 -> A6B1 -> A6B2 -> A7B2 -> A8B2 -> A9B2 -> A9B1 -> AUTO.LAND
+```
+
+启动前先用 `radar_localization.launch.py` 拉起雷达定位链路，确认 `/Odometry`、
+`/mavros/odometry/out` 和 `/mavros/local_position/pose` 新鲜，再启动小范围测试：
+
+```bash
+ros2 launch px4_offboard_mission small_grid_test.launch.py
+ros2 service call /mission/start std_srvs/srv/Trigger {}
+```
+
+默认 `auto_arm_enabled=false`，节点只请求 `OFFBOARD`，等待遥控器或外部手动解锁。需要自动
+请求 `/mavros/cmd/arming` 时必须显式开启：
+
+```bash
+ros2 launch px4_offboard_mission small_grid_test.launch.py auto_arm_enabled:=true
+```
+
+`/mission/status` 会发布 JSON 状态，除飞行状态和目标点外，还包含：
+
+```text
+radar_odom_fresh
+px4_local_pose_fresh
+radar_odom_x/y/z
+px4_local_x/y/z
+target_x/y/z
+target_error_xy/z
+radar_to_px4_error_xy/z
+radar_status
+```
+
+到点判定仍以 `/mavros/local_position/pose` 为准；`/Odometry` 只用于状态观测和与 PX4
+local pose 的一致性检查。默认 `radar_px4_max_error_m=0.30`，`radar_status=DIVERGED`
+持续超过 `radar_diverged_timeout_s=1.0` 时进入 FAILSAFE 并请求降落。
+
+串口桥接默认开启。开发机没有 `/dev/serial0` 时可关闭：
+
+```bash
+ros2 launch px4_offboard_mission wildlife_mission.launch.py use_serial_bridge:=false
+```
+
+现场需要指定串口设备或禁止自动调用 `/mission/start` 时：
+
+```bash
+ros2 launch px4_offboard_mission wildlife_mission.launch.py \
+  serial_port:=/dev/ttyS0 \
+  serial_start_after_route:=false
 ```
 
 地面站流程：

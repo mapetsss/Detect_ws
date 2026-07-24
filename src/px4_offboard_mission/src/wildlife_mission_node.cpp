@@ -870,6 +870,13 @@ private:
 
   void handle_route_upload(const std::string & text)
   {
+    if (route_upload_locked_) {
+      RCLCPP_INFO_THROTTLE(
+        get_logger(), *get_clock(), 5000,
+        "Ignoring route upload because the first route is already latched.");
+      return;
+    }
+
     if (phase_ != Phase::IDLE && phase_ != Phase::DONE) {
       last_error_ = "route upload rejected: mission is active";
       RCLCPP_WARN(get_logger(), "%s", last_error_.c_str());
@@ -889,6 +896,7 @@ private:
       return;
     }
     pending_route_ = uploaded_route;
+    route_upload_locked_ = true;
     RCLCPP_INFO(get_logger(), "Route uploaded with %zu grid waypoints.", pending_route_.size());
   }
 
@@ -1063,6 +1071,7 @@ private:
   bool stop_requested_{false};
   bool land_requested_{false};
   bool mission_done_published_{false};
+  bool route_upload_locked_{false};
   int offboard_request_count_{0};
   int arm_request_count_{0};
   size_t route_index_{0};
