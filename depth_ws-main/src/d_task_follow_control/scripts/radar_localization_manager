@@ -1,0 +1,6 @@
+#!/usr/bin/python3
+from d_task_follow_control.radar_localization_manager import main
+
+
+if __name__ == '__main__':
+    main()
