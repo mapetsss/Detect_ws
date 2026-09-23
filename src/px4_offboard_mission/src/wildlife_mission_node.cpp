@@ -20,6 +20,8 @@
 #include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_srvs/srv/trigger.hpp"
+#include "wildlife_vision/msg/animal_report.hpp"
+#include "wildlife_vision/msg/vision_trigger.hpp"
 
 using namespace std::chrono_literals;
 
@@ -175,10 +177,19 @@ public:
         handle_no_fly_upload(msg->data);
       });
 
-    animal_report_sub_ = create_subscription<std_msgs::msg::String>(
+    animal_report_sub_ = create_subscription<wildlife_vision::msg::AnimalReport>(
       "/vision/animal_report", 10,
-      [this](std_msgs::msg::String::SharedPtr msg) {
-        latest_animal_report_ = msg->data;
+      [this](wildlife_vision::msg::AnimalReport::SharedPtr msg) {
+        latest_animal_report_ = *msg;
+        latest_animal_report_grid_ = msg->grid;
+        if (waiting_for_vision_report_ && msg->grid == vision_hold_grid_) {
+          has_vision_report_for_current_grid_ = true;
+          waiting_for_vision_report_ = false;
+          RCLCPP_INFO(
+            get_logger(), "Vision report received for %s: success=%s animals=%zu message=%s",
+            msg->grid.c_str(), msg->success ? "true" : "false", msg->animals.size(),
+            msg->message.c_str());
+        }
       });
 
     target_offset_sub_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(
@@ -194,6 +205,8 @@ public:
     waypoint_reached_pub_ = create_publisher<std_msgs::msg::String>(
       "/mission/waypoint_reached", 10);
     done_pub_ = create_publisher<std_msgs::msg::Bool>("/mission/done", 10);
+    vision_trigger_pub_ = create_publisher<wildlife_vision::msg::VisionTrigger>(
+      "/vision/trigger", 10);
 
     start_srv_ = create_service<std_srvs::srv::Trigger>(
       "/mission/start",
@@ -272,6 +285,7 @@ private:
     takeoff_timeout_s_ = declare_parameter<double>("takeoff_timeout_s", 25.0);
     waypoint_timeout_s_ = declare_parameter<double>("waypoint_timeout_s", 25.0);
     return_timeout_s_ = declare_parameter<double>("return_timeout_s", 25.0);
+    vision_report_timeout_s_ = declare_parameter<double>("vision_report_timeout_s", 4.0);
     service_retry_period_s_ = declare_parameter<double>("service_retry_period_s", 1.0);
     offboard_retry_limit_ = declare_parameter<int>("offboard_retry_limit", 5);
     arm_retry_limit_ = declare_parameter<int>("arm_retry_limit", 3);
@@ -299,6 +313,7 @@ private:
     takeoff_timeout_s_ = std::max(5.0, takeoff_timeout_s_);
     waypoint_timeout_s_ = std::max(5.0, waypoint_timeout_s_);
     return_timeout_s_ = std::max(5.0, return_timeout_s_);
+    vision_report_timeout_s_ = std::max(0.5, vision_report_timeout_s_);
     service_retry_period_s_ = std::max(0.2, service_retry_period_s_);
     offboard_retry_limit_ = std::max(1, offboard_retry_limit_);
     arm_retry_limit_ = std::max(1, arm_retry_limit_);
@@ -313,6 +328,7 @@ private:
     last_mode_request_time_ = rclcpp::Time(0, 0, clock_type);
     last_arm_request_time_ = rclcpp::Time(0, 0, clock_type);
     reached_since_ = rclcpp::Time(0, 0, clock_type);
+    vision_trigger_time_ = rclcpp::Time(0, 0, clock_type);
   }
 
   void on_timer()
@@ -417,6 +433,7 @@ private:
     last_error_.clear();
     has_target_ = false;
     mission_done_published_ = false;
+    reset_vision_hold_state();
   }
 
   void run_wait_fcu()
@@ -532,11 +549,41 @@ private:
 
   void run_hold_at_grid(const rclcpp::Time & stamp)
   {
+    if (vision_hold_grid_ != current_grid_) {
+      vision_hold_grid_ = current_grid_;
+      vision_trigger_sent_ = false;
+      waiting_for_vision_report_ = false;
+      has_vision_report_for_current_grid_ = false;
+      vision_trigger_time_ = rclcpp::Time(0, 0, get_clock()->get_clock_type());
+    }
+
+    if (!vision_trigger_sent_) {
+      publish_vision_trigger(current_grid_);
+      vision_trigger_sent_ = true;
+      waiting_for_vision_report_ = true;
+      has_vision_report_for_current_grid_ = false;
+      vision_trigger_time_ = stamp;
+    }
+
     if (elapsed_s(stamp) < waypoint_hold_time_s_) {
       return;
     }
 
+    if (!has_vision_report_for_current_grid_) {
+      const double vision_elapsed_s = (stamp - vision_trigger_time_).seconds();
+      if (vision_elapsed_s < vision_report_timeout_s_) {
+        return;
+      }
+      if (waiting_for_vision_report_) {
+        RCLCPP_WARN(
+          get_logger(), "Vision report timeout at %s after %.1f s; continue route.",
+          current_grid_.c_str(), vision_report_timeout_s_);
+        waiting_for_vision_report_ = false;
+      }
+    }
+
     ++route_index_;
+    reset_vision_hold_state();
     if (route_index_ >= active_route_.size()) {
       configure_return_home_target();
       transition_to(Phase::RETURN_HOME, "all route waypoints visited");
@@ -544,6 +591,24 @@ private:
       configure_current_route_target();
       transition_to(Phase::FOLLOW_ROUTE, "next waypoint");
     }
+  }
+
+  void publish_vision_trigger(const std::string & grid)
+  {
+    wildlife_vision::msg::VisionTrigger msg;
+    msg.grid = grid;
+    msg.enable = true;
+    vision_trigger_pub_->publish(msg);
+    RCLCPP_INFO(get_logger(), "Vision trigger published for %s.", grid.c_str());
+  }
+
+  void reset_vision_hold_state()
+  {
+    vision_hold_grid_.clear();
+    vision_trigger_sent_ = false;
+    waiting_for_vision_report_ = false;
+    has_vision_report_for_current_grid_ = false;
+    vision_trigger_time_ = rclcpp::Time(0, 0, get_clock()->get_clock_type());
   }
 
   void run_return_home(const rclcpp::Time & stamp)
@@ -1039,6 +1104,7 @@ private:
   double takeoff_timeout_s_{25.0};
   double waypoint_timeout_s_{25.0};
   double return_timeout_s_{25.0};
+  double vision_report_timeout_s_{4.0};
   double service_retry_period_s_{1.0};
   int offboard_retry_limit_{5};
   int arm_retry_limit_{3};
@@ -1058,6 +1124,7 @@ private:
   rclcpp::Time last_mode_request_time_{0, 0, RCL_SYSTEM_TIME};
   rclcpp::Time last_arm_request_time_{0, 0, RCL_SYSTEM_TIME};
   rclcpp::Time reached_since_{0, 0, RCL_SYSTEM_TIME};
+  rclcpp::Time vision_trigger_time_{0, 0, RCL_SYSTEM_TIME};
 
   bool has_state_{false};
   bool has_pose_{false};
@@ -1072,6 +1139,9 @@ private:
   bool land_requested_{false};
   bool mission_done_published_{false};
   bool route_upload_locked_{false};
+  bool vision_trigger_sent_{false};
+  bool waiting_for_vision_report_{false};
+  bool has_vision_report_for_current_grid_{false};
   int offboard_request_count_{0};
   int arm_request_count_{0};
   size_t route_index_{0};
@@ -1080,7 +1150,8 @@ private:
   std::string current_grid_;
   std::string current_target_grid_;
   std::string last_error_;
-  std::string latest_animal_report_;
+  std::string vision_hold_grid_;
+  std::string latest_animal_report_grid_;
   std::vector<MissionPoint> pending_route_;
   std::vector<MissionPoint> active_route_;
   std::vector<std::string> no_fly_grids_;
@@ -1092,6 +1163,7 @@ private:
   geometry_msgs::msg::TwistStamped latest_velocity_;
   geometry_msgs::msg::Vector3Stamped latest_target_offset_;
   sensor_msgs::msg::BatteryState latest_battery_;
+  wildlife_vision::msg::AnimalReport latest_animal_report_;
 
   rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr state_sub_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pose_sub_;
@@ -1099,12 +1171,13 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::BatteryState>::SharedPtr battery_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr route_upload_sub_;
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr no_fly_sub_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr animal_report_sub_;
+  rclcpp::Subscription<wildlife_vision::msg::AnimalReport>::SharedPtr animal_report_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Vector3Stamped>::SharedPtr target_offset_sub_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr setpoint_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr status_pub_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr waypoint_reached_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr done_pub_;
+  rclcpp::Publisher<wildlife_vision::msg::VisionTrigger>::SharedPtr vision_trigger_pub_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr start_srv_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr stop_srv_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr land_srv_;

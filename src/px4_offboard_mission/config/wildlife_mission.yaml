@@ -21,6 +21,7 @@ wildlife_mission_node:
     takeoff_timeout_s: 25.0
     waypoint_timeout_s: 25.0
     return_timeout_s: 25.0
+    vision_report_timeout_s: 4.0
 
     service_retry_period_s: 1.0
     offboard_retry_limit: 5
