@@ -1,0 +1,133 @@
+d_task_follow_control:
+  ros__parameters:
+    control_rate_hz: 20.0
+    status_rate_hz: 2.0
+
+    # 所有非降落阶段唯一使用的相对起飞高度。
+    flight_height_m: 1.20
+    height_tolerance_m: 0.10
+    hover_stable_time_s: 3.0
+    takeoff_climb_rate_mps: 0.40
+    offboard_prestream_s: 2.0
+    takeoff_timeout_s: 25.0
+
+    # 场地坐标(cm): H=(112.5,112.5)，AB中点=(150,275)。机头朝 A->B。
+    search_forward_m: 1.625
+    search_right_m: 0.375
+    cruise_reference_speed_mps: 0.50
+    waypoint_tolerance_m: 0.15
+    waypoint_stable_time_s: 0.50
+
+    target_confirm_frames: 5
+    min_target_confidence: 0.50
+    target_message_timeout_s: 0.20
+    center_stable_time_s: 1.0
+    reacquire_hold_time_s: 2.0
+
+    low_grid_speed_mps: 0.25
+    high_grid_speed_mps: 0.40
+    # 默认：画面上方是机体前方，画面右侧是机体右方。
+    image_row_direction_sign: -1.0
+    image_column_direction_sign: 1.0
+
+    return_policy: after_drop
+    return_delay_s: 0.0
+
+    drop_enabled: true
+    drop_service: /servo/big_90
+    drop_max_attempts: 2
+    drop_timeout_s: 3.0
+
+    pose_timeout_s: 0.50
+    # 起飞前必须在完整统计窗口内严格高于 8 Hz；进入 TAKEOFF 后不再复检。
+    local_pose_min_rate_hz: 8.0
+    local_pose_rate_window_s: 1.0
+    state_timeout_s: 1.0
+    mavros_disconnect_grace_s: 2.0
+    vision_start_timeout_s: 10.0
+    vision_runtime_loss_timeout_s: 10.0
+    mission_timeout_s: 90.0
+    service_retry_period_s: 1.0
+
+    require_vision_node: true
+    require_radar_health: true
+    radar_diagnostics_topic: /radar_localization/diagnostics
+    radar_health_timeout_s: 0.25
+    pose_quaternion_norm_tolerance: 0.05
+
+    # 标准 MAVROS EstimatorStatus 只能提供通用有效性代理；见 README 的接口说明。
+    require_estimator_status: true
+    estimator_status_topic: /mavros/estimator_status
+    status_text_topic: /mavros/statustext/recv
+    estimator_status_timeout_s: 1.0
+    estimator_stable_time_s: 3.0
+    # MAVROS 连接后自动要求 PX4 以 10 Hz 发送 MAVLink ESTIMATOR_STATUS（ID 230）。
+    request_estimator_status_stream: true
+    message_interval_service: /mavros/set_message_interval
+    estimator_status_message_id: 230
+    estimator_status_rate_hz: 10.0
+    estimator_stream_retry_period_s: 2.0
+
+    # 第一版采用策略 A：检测到任何坐标突跳立即终止任务并 AUTO.LAND。
+    require_local_reset_monitor: true
+    reset_stable_time_s: 3.0
+    reset_xy_threshold_m: 0.50
+    reset_z_threshold_m: 0.30
+    reset_heading_threshold_deg: 20.0
+
+    target_topic: /car_vision/target
+    vision_enable_topic: /car_vision/enable
+    vision_ready_topic: /car_vision/ready
+    mavros_state_topic: /mavros/state
+    local_pose_topic: /mavros/local_position/pose
+    setpoint_topic: /mavros/setpoint_raw/local
+
+radar_localization_manager:
+  ros__parameters:
+    command:
+      - ros2
+      - launch
+      - fast_lio
+      - radar_localization.launch.py
+      - fcu_url:=/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0:921600
+    odometry_topic: /Odometry
+    detect_external_stack: true
+    shutdown_timeout_s: 5.0
+    autostart: true
+    autostart_discovery_delay_s: 1.0
+    monitor_rate_hz: 20.0
+
+    # 起飞前和任务期间直接监控 FAST-LIO 原始输出，不能用 EKF 输出代替。
+    radar_odom_timeout_s: 0.25
+    radar_odom_min_rate_hz: 8.0
+    radar_odom_rate_window_s: 3.0
+    radar_odom_max_gap_s: 0.20
+    radar_odom_max_age_s: 0.25
+    radar_odom_future_tolerance_s: 0.05
+    radar_stable_time_s: 3.0
+    radar_quaternion_norm_tolerance: 0.05
+
+servo_driver_node:
+  ros__parameters:
+    dry_run: false
+    i2c_bus: 2
+    channel: 15
+    frequency_hz: 50
+    min_pulse_us: 500
+    max_pulse_us: 2500
+    home_angle: 0.0
+    drop_angle: 90.0
+    set_home_on_start: true
+    # CH341 USB 复位后总线号可能变化；写失败时重新发现总线并初始化 PCA9685。
+    auto_discover_ch341: true
+    reconnect_on_write_error: true
+
+nanodap_mission_trigger:
+  ros__parameters:
+    port: /dev/serial/by-id/usb-muselab-tech.com_CMSIS-DAP-MuseLab_0001A0000002-if00
+    baudrate: 115200
+    poll_rate_hz: 50.0
+    reconnect_period_s: 2.0
+    trigger_value: 1
+    trigger_cooldown_s: 2.0
+    mission_start_service: /mission/start

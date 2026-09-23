@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+import sys
+
+from d_task_follow_control.radar_ready_gate import main
+
+
+if __name__ == '__main__':
+    sys.exit(main())

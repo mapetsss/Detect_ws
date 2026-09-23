@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>car_vision</name>
+  <version>0.1.0</version>
+  <description>面向下视 RealSense D435 的深度凸起目标检测与 5×5 分区编码。</description>
+
+  <maintainer email="student@example.com">depth_ws team</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>car_vision_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

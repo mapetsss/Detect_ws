@@ -1,0 +1,7 @@
+#!/usr/bin/python3
+
+from d_task_follow_control.nanodap_mission_trigger import main
+
+
+if __name__ == '__main__':
+    main()

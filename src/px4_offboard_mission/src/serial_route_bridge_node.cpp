@@ -5,6 +5,7 @@
 #include <cstring>
 #include <exception>
 #include <fcntl.h>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -14,8 +15,10 @@
 #include <vector>
 
 #include "rclcpp/rclcpp.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_srvs/srv/trigger.hpp"
+#include "wildlife_vision/msg/animal_report.hpp"
 
 using namespace std::chrono_literals;
 
@@ -155,6 +158,13 @@ public:
         "/dev/ttyACM0"});
     baud_ = declare_parameter<int>("baud", 115200);
     start_after_route_ = declare_parameter<bool>("start_after_route", true);
+    report_tx_enabled_ = declare_parameter<bool>("report_tx_enabled", true);
+    send_summary_each_report_ = declare_parameter<bool>("send_summary_each_report", false);
+    send_summary_on_done_ = declare_parameter<bool>("send_summary_on_done", true);
+    send_empty_reports_ = declare_parameter<bool>("send_empty_reports", false);
+    empty_animal_name_ = declare_parameter<std::string>("empty_animal_name", "none");
+    report_topic_ = declare_parameter<std::string>("report_topic", "/vision/animal_report");
+    mission_done_topic_ = declare_parameter<std::string>("mission_done_topic", "/mission/done");
     start_delay_s_ = std::max(0.0, declare_parameter<double>("start_delay_s", 0.2));
     retry_period_s_ = std::max(0.2, declare_parameter<double>("retry_period_s", 1.0));
     const int max_line_length = declare_parameter<int>("max_line_length", 4096);
@@ -162,13 +172,22 @@ public:
 
     route_pub_ = create_publisher<std_msgs::msg::String>("/mission/route_upload", 10);
     start_client_ = create_client<std_srvs::srv::Trigger>("/mission/start");
+    if (report_tx_enabled_) {
+      animal_report_sub_ = create_subscription<wildlife_vision::msg::AnimalReport>(
+        report_topic_, 10,
+        std::bind(&SerialRouteBridgeNode::handle_animal_report, this, std::placeholders::_1));
+      mission_done_sub_ = create_subscription<std_msgs::msg::Bool>(
+        mission_done_topic_, 10,
+        std::bind(&SerialRouteBridgeNode::handle_mission_done, this, std::placeholders::_1));
+    }
 
     read_timer_ = create_wall_timer(20ms, std::bind(&SerialRouteBridgeNode::on_timer, this));
 
     RCLCPP_INFO(
       get_logger(),
-      "serial_route_bridge_node ready: port=%s baud=%d start_after_route=%s",
-      port_.c_str(), baud_, start_after_route_ ? "true" : "false");
+      "serial_route_bridge_node ready: port=%s baud=%d start_after_route=%s report_tx=%s",
+      port_.c_str(), baud_, start_after_route_ ? "true" : "false",
+      report_tx_enabled_ ? "true" : "false");
   }
 
   ~SerialRouteBridgeNode() override
@@ -427,6 +446,93 @@ private:
       });
   }
 
+  void handle_animal_report(const wildlife_vision::msg::AnimalReport::SharedPtr msg)
+  {
+    if (!report_tx_enabled_) {
+      return;
+    }
+    if (fd_ < 0) {
+      try_open_port();
+    }
+    if (fd_ < 0) {
+      RCLCPP_WARN(
+        get_logger(), "Drop animal report for %s because serial port is not open.",
+        msg->grid.c_str());
+      return;
+    }
+    if (!msg->success) {
+      RCLCPP_WARN(
+        get_logger(), "Skip failed animal report for %s: %s",
+        msg->grid.c_str(), msg->message.c_str());
+      return;
+    }
+
+    if (msg->animals.empty()) {
+      if (send_empty_reports_) {
+        write_serial_line("REPORT " + msg->grid + " " + empty_animal_name_ + " 0");
+      }
+    } else {
+      for (const auto & animal : msg->animals) {
+        animal_totals_[animal.name] += animal.count;
+        write_serial_line(
+          "REPORT " + msg->grid + " " + animal.name + " " + std::to_string(animal.count));
+      }
+    }
+
+    if (send_summary_each_report_) {
+      send_summary();
+    }
+  }
+
+  void handle_mission_done(const std_msgs::msg::Bool::SharedPtr msg)
+  {
+    if (!report_tx_enabled_ || !send_summary_on_done_) {
+      return;
+    }
+    if (!msg->data) {
+      RCLCPP_WARN(get_logger(), "Mission done reported failure; not sending animal SUMMARY.");
+      return;
+    }
+    send_summary();
+  }
+
+  void send_summary()
+  {
+    if (animal_totals_.empty()) {
+      RCLCPP_INFO(get_logger(), "No animal totals available; skip SUMMARY.");
+      return;
+    }
+
+    std::ostringstream line;
+    line << "SUMMARY";
+    for (const auto & [name, count] : animal_totals_) {
+      line << " " << name << " " << count;
+    }
+    write_serial_line(line.str());
+  }
+
+  void write_serial_line(const std::string & line)
+  {
+    if (fd_ < 0) {
+      try_open_port();
+    }
+    if (fd_ < 0) {
+      RCLCPP_WARN(get_logger(), "Cannot send serial line because port is not open: %s", line.c_str());
+      return;
+    }
+
+    const std::string payload = line + "\n";
+    const ssize_t written = ::write(fd_, payload.data(), payload.size());
+    if (written < 0 || static_cast<std::size_t>(written) != payload.size()) {
+      RCLCPP_WARN(
+        get_logger(), "Serial write failed on %s: %s. Reopening.",
+        active_port_.c_str(), std::strerror(errno));
+      close_port();
+      return;
+    }
+    RCLCPP_INFO(get_logger(), "Serial line sent: %s", line.c_str());
+  }
+
   void close_port()
   {
     if (fd_ >= 0) {
@@ -441,10 +547,18 @@ private:
   std::vector<std::string> fallback_ports_;
   int baud_{115200};
   bool start_after_route_{true};
+  bool report_tx_enabled_{true};
+  bool send_summary_each_report_{false};
+  bool send_summary_on_done_{true};
+  bool send_empty_reports_{false};
   double start_delay_s_{0.2};
   double retry_period_s_{1.0};
   std::size_t max_line_length_{4096};
   bool route_latched_{false};
+  std::string report_topic_;
+  std::string mission_done_topic_;
+  std::string empty_animal_name_;
+  std::map<std::string, std::uint32_t> animal_totals_;
 
   int fd_{-1};
   std::string line_buffer_;
@@ -455,6 +569,8 @@ private:
 
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr route_pub_;
   rclcpp::Client<std_srvs::srv::Trigger>::SharedPtr start_client_;
+  rclcpp::Subscription<wildlife_vision::msg::AnimalReport>::SharedPtr animal_report_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr mission_done_sub_;
   rclcpp::TimerBase::SharedPtr read_timer_;
 };
 

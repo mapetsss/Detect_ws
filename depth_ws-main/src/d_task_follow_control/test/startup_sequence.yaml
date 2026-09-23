@@ -1,0 +1,26 @@
+radar_localization_manager:
+  ros__parameters:
+    command:
+      - /bin/sleep
+      - "30"
+    odometry_topic: /Odometry
+    detect_external_stack: true
+    autostart: true
+    autostart_discovery_delay_s: 0.1
+    monitor_rate_hz: 20.0
+    radar_odom_timeout_s: 0.20
+    radar_odom_min_rate_hz: 8.0
+    radar_odom_rate_window_s: 0.5
+    radar_odom_max_gap_s: 0.15
+    radar_odom_max_age_s: 0.15
+    radar_odom_future_tolerance_s: 0.05
+    radar_stable_time_s: 0.5
+    radar_quaternion_norm_tolerance: 0.05
+
+d_task_follow_control:
+  ros__parameters:
+    require_vision_node: false
+    require_radar_health: true
+    radar_health_timeout_s: 0.20
+    require_estimator_status: false
+    require_local_reset_monitor: false

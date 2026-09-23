@@ -1,0 +1,63 @@
+car_vision:
+  ros__parameters:
+    serial_number: ''
+
+    # pyrealsense2 直接请求的原始深度图尺寸
+    depth_width: 640
+    depth_height: 480
+
+    # pyrealsense2 直接请求的彩色图尺寸；对齐后的深度图也使用此尺寸
+    color_width: 640
+    color_height: 480
+
+    # 相机采集帧率；N150 建议先使用 15
+    camera_fps: 15
+
+    # 相机启动后丢弃的帧数，用于等待自动曝光和深度流稳定
+    warmup_frames: 15
+
+    # 每隔多少个相机帧运行一次算法；设为 2 时检测负载约减半
+    process_every_n_frames: 1
+
+    # 是否在节点启动后立即检测；为 false 时等待定高稳定后再发送启用命令
+    enabled_on_start: false
+
+    # 同时顺时针旋转彩色图和深度图，使画面上方对应无人机机头前方
+    # 只允许填写 0、90、180、270
+    image_rotation_degrees: 0
+
+    # 中心点指数滑动平均系数；越大响应越快，越小结果越平稳
+    center_ema_alpha: 0.40
+
+    # 新分区连续出现多少帧后才正式发布，用于抑制分区边界跳变
+    zone_stable_frames: 2
+
+    # 是否用 OpenCV 显示检测框和 25 分区；无人机正式运行时必须关闭
+    show_opencv_window: false
+
+    # 目标消息使用的图像坐标系名称
+    target_frame_id: d435_depth_optical_frame
+
+    # 拟合地面时至少需要的有效深度像素数
+    min_valid_ground_pixels: 120
+
+    # 参与检测的最小有效相机深度，单位为米
+    min_depth_m: 0.8
+
+    # 参与检测的最大有效相机深度，单位为米
+    max_depth_m: 1.50
+
+    # 小车或平台相对拟合地面的最小凸起高度，单位为米
+    min_height_m: 0.07
+
+    # 小车或平台相对拟合地面的最大凸起高度，单位为米
+    max_height_m: 0.30
+
+    # 深度凸起掩膜开运算核尺寸，用于去除深度小噪点
+    depth_open_kernel: 3
+
+    # 深度凸起掩膜闭运算核尺寸，用于填补深度空洞和连接邻近区域
+    depth_close_kernel: 9
+
+    # 连续深度凸起块占整幅画面的最小面积比例
+    depth_component_min_area_ratio: 0.0015

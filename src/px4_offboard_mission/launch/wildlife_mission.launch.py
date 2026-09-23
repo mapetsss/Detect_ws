@@ -15,6 +15,8 @@ def generate_launch_description():
     serial_port = LaunchConfiguration("serial_port")
     serial_baud = LaunchConfiguration("serial_baud")
     serial_start_after_route = LaunchConfiguration("serial_start_after_route")
+    serial_report_enabled = LaunchConfiguration("serial_report_enabled")
+    send_summary_each_report = LaunchConfiguration("send_summary_each_report")
 
     args = [
         DeclareLaunchArgument(
@@ -31,6 +33,8 @@ def generate_launch_description():
         DeclareLaunchArgument("serial_port", default_value="/dev/serial0"),
         DeclareLaunchArgument("serial_baud", default_value="115200"),
         DeclareLaunchArgument("serial_start_after_route", default_value="true"),
+        DeclareLaunchArgument("serial_report_enabled", default_value="true"),
+        DeclareLaunchArgument("send_summary_each_report", default_value="false"),
     ]
 
     node = Node(
@@ -59,6 +63,14 @@ def generate_launch_description():
                 "baud": ParameterValue(serial_baud, value_type=int),
                 "start_after_route": ParameterValue(
                     serial_start_after_route,
+                    value_type=bool,
+                ),
+                "report_tx_enabled": ParameterValue(
+                    serial_report_enabled,
+                    value_type=bool,
+                ),
+                "send_summary_each_report": ParameterValue(
+                    send_summary_each_report,
                     value_type=bool,
                 ),
             },

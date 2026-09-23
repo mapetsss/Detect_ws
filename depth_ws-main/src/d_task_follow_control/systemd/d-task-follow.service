@@ -1,0 +1,24 @@
+[Unit]
+Description=D-task ROS 2 localization and mission standby
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=banana
+Group=banana
+SupplementaryGroups=dialout i2c plugdev
+WorkingDirectory=/home/banana/depth_ws-main
+Environment=HOME=/home/banana
+Environment=PYTHONUNBUFFERED=1
+Environment=RCUTILS_COLORIZED_OUTPUT=0
+Environment=RADAR_READY_TIMEOUT_S=120
+ExecStart=/bin/bash /home/banana/depth_ws-main/install/d_task_follow_control/lib/d_task_follow_control/start_d_task_follow.sh
+Restart=on-failure
+RestartSec=5s
+KillSignal=SIGINT
+KillMode=control-group
+TimeoutStopSec=20s
+
+[Install]
+WantedBy=multi-user.target

@@ -13,6 +13,7 @@ find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
+find_package(wildlife_vision REQUIRED)
 
 add_executable(offboard_mission_node
   src/offboard_mission_node.cpp
@@ -39,6 +40,7 @@ ament_target_dependencies(wildlife_mission_node
   sensor_msgs
   std_msgs
   std_srvs
+  wildlife_vision
 )
 
 add_executable(small_grid_test_node
@@ -66,6 +68,7 @@ ament_target_dependencies(serial_route_bridge_node
   rclcpp
   std_msgs
   std_srvs
+  wildlife_vision
 )
 
 install(TARGETS

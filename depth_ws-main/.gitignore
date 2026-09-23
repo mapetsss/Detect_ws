@@ -1,0 +1,17 @@
+# ROS 2 / colcon generated files
+build/
+install/
+log/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE and system files
+.vscode/
+.idea/
+.DS_Store
+
+# Environment and secrets
+.env
+*.key
